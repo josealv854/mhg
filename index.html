@@ -35,7 +35,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:8px 4px;b
 <div class="card"><div class="label">What the bots are betting</div><div class="val" id="tally">--</div><div class="bar" id="bar"></div><div class="dim" id="chance"></div></div>
 <div class="card"><table id="bots"></table></div>
 </aside>
-<footer>Prices for picks: Coinbase, live, with <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">CoinGecko</a> as backup, so they can differ from the chart. Round targets and odds come from Kalshi. No real bets are placed. Not financial advice. Not affiliated with Kalshi. The record is kept all day, even with this page closed. Bots are simplified ports of open-source projects (<a href="LICENSES.txt">licenses</a>).</footer>
+<footer>Prices for picks: Coinbase, live, with <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">CoinGecko</a> as backup, so they can differ from the chart. Round targets and odds come from Kalshi. No real bets are placed. The $100 per pick is pretend, before fees. A cash out at a profit counts as a win. Not financial advice. Not affiliated with Kalshi. The record is kept all day, even with this page closed. Bots are simplified ports of open-source projects (<a href="LICENSES.txt">licenses</a>).</footer>
 </main><script>
 const $=id=>document.getElementById(id),API='https://api.coingecko.com/api/v3/';
 const money=n=>'$'+n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -127,6 +127,8 @@ async function kalshi(){
     save();round();draw();buy();
   }catch(e){}asking=0;
 }
+// A bot under 45% after 20 bets gets 10 more to climb back. If it does not, it is out and stops voting
+const out=n=>!!(S.bots&&S.bots[n]&&S.bots[n][3]);
 function bots(target,secs){
   const now=Date.now(),seen=live.filter(p=>p[0]<=now-55000).pop(),s60=seen&&now-seen[0]<120000?seen[1]:null;
   const prob=(p,cut=.55)=>p==null?[null,'not enough data']:p>=cut?['UP',Math.round(p*100)+'% chance of over']:p<=1-cut?['DOWN',Math.round(100-p*100)+'% chance of under']:[null,'too close ('+Math.round(p*100)+'% over)'];
@@ -178,7 +180,13 @@ function bots(target,secs){
     return prob(up/(up+dn))};
   const need=f=>k&&target?f():null;
   const dw='DeweyMarco/simple-kalshi-bot',sz='simonziervogel/trading-bot',mt='mohamadtarabulsi/kxbtc-trading-bot';
-  return [
+  // Reserves, last three in the list. One comes in each time a bot is knocked out
+  const pin=()=>{if(bars.length<60)return [null,'not enough data'];let v=0,n=0;for(let i=1;i<bars.length;i++){const g=.5**((bars.length-1-i)/60);v+=g*Math.log(bars[i][4]/bars[i-1][4])**2;n+=g}
+    const sd=Math.sqrt(v/n*Math.max(left-.658,.05));return sd>0?prob(cdf(Math.log(price/target)/sd)):[null,'no movement']};
+  const strong=()=>{const f=ya>=.8?['UP',ya]:na>=.8?['DOWN',na]:null;return left>8?[null,'only votes in the last 8 minutes']:!f||f[1]>.93?[null,'no 80-93c favorite']:[f[0],'strong favorite at '+Math.round(f[1]*100)+'c']};
+  const done=()=>{const c=bars.slice(-3),far=(price-target)/target,s=Math.sign(far);if(c.length<3)return [null,'not enough data'];if(Math.abs(far)<.001)return [null,'lead under 0.1%'];if(s*(c[2][4]-c[0][4])<=0)return [null,'momentum turned'];
+    const wick=c.slice(1).some(b=>{const w=s>0?Math.min(b[3],b[4])-b[1]:b[2]-Math.max(b[3],b[4]);return w>2.5*Math.abs(b[4]-b[3])&&w>price*0.00015});return wick?[null,'big wick against it']:[s>0?'UP':'DOWN','big lead, still moving that way']};
+  const all=[
     ['Fair Value',sz,prob(chance(target,secs,60))],
     ['Long Window','SiddhaBasu/kalshi-bot',prob(chance(target,secs,180))],
     ['Settle Average','greenlincoln05/jshje3bn32df3xdsfs',settle()],
@@ -190,8 +198,11 @@ function bots(target,secs){
     ['15m Momentum',dw,past?[price>past?'UP':'DOWN','last 15 minutes']:[null,'not enough data']],
     ['Price Momentum',sz,need(momentum)],['Reversal',sz,need(reversal)],['Bid Climb',mt,need(climb)],
     ['Kalshi Favorite','ammaarrehman/trading-lab',need(favorite)],['Safe Lead','matusnemec5/kalshi_15min_markets_research',need(lead)],
-    ['Trend Agree',mt,need(agree)],['Indicator Score','masterputra169/polymarket-btc-15-minutes',need(score)]
+    ['Trend Agree',mt,need(agree)],['Indicator Score','masterputra169/polymarket-btc-15-minutes',need(score)],
+    ['Pin Pricer','kailenvyas121/crypto-prediction-market-fair-value',need(pin)],['Strong Favorite','Charlesganu2004/kalshi-15m-backtester',need(strong)],['Done Deal','fabricio-sousa/mystic-bot',need(done)]
   ].map(([name,repo,out])=>out?[name,out[0],out[1],repo]:[name,null,'waiting for Kalshi to open a round',repo,true]);
+  const team=all.slice(0,-3),safe=team.filter(b=>!out(b[0]));
+  return safe.concat(all.slice(-3).filter(b=>!out(b[0])).slice(0,team.length-safe.length));
 }
 // One record for everyone, kept by the scorekeeper even when this page is closed.
 // If it cannot be reached, the page keeps score by itself like before.
@@ -203,7 +214,7 @@ async function score(){
     if(!j.bots||Date.now()-j.beat>1200000)return;
     sharedAt=Date.now();S.w=j.w;S.l=j.l;S.bots=j.bots;S.past=j.past;if(j.log){S.log=j.log;logAt=j.last}
     const start=Math.floor(Date.now()/900000)*900000;
-    if(j.r&&j.r.start===start&&!(S.r&&S.r.shared&&S.r.start===start))S.r=Object.assign({},j.r,{shared:1});
+    if(j.r&&j.r.start===start)S.r=Object.assign({},S.r&&S.r.start===start?S.r:{},j.r,{shared:1},j.r.out?{cash:1}:{});
     save();draw()}catch(e){}
 }
 function settle(r,res){
@@ -248,6 +259,9 @@ function art(kind){
   $('anim').innerHTML=`<svg viewBox="0 0 200 140">${body}</svg>`;
 }
 const tag=v=>`<span class="tag ${v||''}">${v||'SKIP'}</span>`;
+// Pretend $100 on each pick, before fees
+const c100=v=>Math.round(v*100)+'¢',cash=v=>`<span class="${v>=0?'up':'down'}">${v>=0?'+':'-'}$${Math.abs(v).toFixed(2)}</span>`,clock=t=>new Date(t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+const made=h=>!h.buy?null:h.out?100*h.out/h.buy-100:h.pick===h.res?100/h.buy-100:-100;
 function draw(){
   const now=Date.now(),start=Math.floor(now/900000)*900000,left=Math.ceil((start+900000-now)/1000),r=S.r&&S.r.start===start?S.r:null;
   const n=S.w+S.l;$('record').innerHTML=`<span class="up">${S.w} W</span> / <span class="down">${S.l} L</span> / ${n?Math.round(100*S.w/n)+'%':'--'}`;
@@ -267,15 +281,18 @@ function draw(){
   const locked=r&&r.pick,bet=x=>locked?r.votes[x[0]]:x[1],good=x=>(bet(x)==='UP')===(gap>=0);
   const inn=target?b.filter(bet):[],ahead=inn.filter(good).length;
   const status=x=>!target||!bet(x)?'':`<br><span class="${good(x)?'up':'down'}">${good(x)?'Winning':'Losing'}</span>${locked?`<br><span class="dim">locked ${bet(x)}</span>`:''}`;
-  const rate=([w,l])=>`${w}-${l}`+(w+l?`<br><span class="dim">${Math.round(100*w/(w+l))}%</span>`:'');
+  const rate=([w,l,c,o])=>`${w}-${l}`+(w+l?`<br><span class="dim">${Math.round(100*w/(w+l))}%</span>`:'')+(c&&!o?`<br><span class="dim">last try, ${c+10-w-l} left</span>`:'');
   const kb=k?cents(k.yes_bid_dollars):null,ka=k?cents(k.yes_ask_dollars):null;
   $('chance').textContent=(inn.length?`Right now ${ahead} winning, ${inn.length-ahead} losing. `:'')+(kb&&ka?`Kalshi odds: ${Math.round((kb+ka)*50)}% over. `:'')+(p==null?'':`Price-based estimate: ${Math.round(p*100)}% up. `)+`${b.filter(x=>!x[4]).length-t} sitting out, ${b.filter(x=>x[4]).length} waiting on a Kalshi round.`;
-  $('bots').innerHTML='<tr><th>Bot</th><th>Bet</th><th>W-L</th></tr>'+b.map(([name,v,why,repo,off])=>`<tr><td><b>${name}</b><br><span class="dim">${why}<br><a href="https://github.com/${repo}" target="_blank" rel="noopener">${repo}</a></span></td><td>${off?'<span class="tag">OFF</span>':tag(v)}${status([name,v])}</td><td>${rate(S.bots[name]||[0,0])}</td></tr>`).join('');
+  $('bots').innerHTML='<tr><th>Bot</th><th>Bet</th><th>W-L</th></tr>'+b.map(([name,v,why,repo,off])=>`<tr><td><b>${name}</b><br><span class="dim">${why}<br><a href="https://github.com/${repo}" target="_blank" rel="noopener">${repo}</a></span></td><td>${off?'<span class="tag">OFF</span>':tag(v)}${status([name,v])}</td><td>${rate(S.bots[name]||[0,0])}</td></tr>`).join('')+Object.keys(S.bots).filter(out).map(n=>`<tr><td><b>${n}</b><br><span class="dim">under 45% after its last try</span></td><td><span class="tag">OUT</span></td><td>${rate(S.bots[n])}</td></tr>`).join('');
   if(r&&r.pick){
     const win=(r.pick==='UP')===(gap>=0),close=Math.abs(gap)<10;
     $('call').innerHTML=`<span class="${r.pick==='UP'?'up':'down'}">${r.pick}</span>`;
     $('state').innerHTML=close?'Too close to say':`<span class="${win?'up':'down'}">${win?'Winning':'Losing'} by ${money(Math.abs(gap))}</span>`;
     art(close?'wait':win?'up':'down');$('note').textContent=error||'Locked in for this round.';
+    const sell=r.pick==='UP'?kb:ka?1-ka:null;
+    if(r.out){$('state').innerHTML=`Cashed out ${cash(made(r))}`;$('note').textContent=`Bought at ${c100(r.buy)}, sold at ${c100(r.out)} at ${clock(r.at)}. Pretend $100.`}
+    else if(r.buy&&!error)$('note').innerHTML=`Bought ${r.pick} at ${c100(r.buy)}.`+(sell?` $100 is now $${(100*sell/r.buy).toFixed(2)} (${cash(100*sell/r.buy-100)}). Pretend money.`:'');
   }else{
     const into=900-left,soon=exact&&into<=600;
     $('call').textContent=soon?'WAIT':'NEXT ROUND';
@@ -283,11 +300,12 @@ function draw(){
     $('note').textContent=error||(soon?'Picks between minute 5 and minute 10.':'This round was joined late, so MHG is not counting a pick.');
     art('wait');
   }
-  $('past').innerHTML='<tr><th>Round ended</th><th>Pick</th><th>Result</th><th></th></tr>'+(S.past.map(h=>`<tr><td>${new Date(h.t).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}</td><td>${tag(h.pick)}</td><td>${tag(h.res)}</td><td class="${h.pick===h.res?'up':'down'}">${h.pick===h.res?'Won':'Lost'}</td></tr>`).join('')||'<tr><td colspan="4" class="dim">No finished picks yet.</td></tr>');
+  $('past').innerHTML='<tr><th>Round ended</th><th>Pick</th><th>Result</th><th></th></tr>'+(S.past.map(h=>`<tr><td>${new Date(h.t).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}</td><td>${tag(h.pick)}${h.buy?`<br><span class="dim">at ${c100(h.buy)}</span>`:''}</td><td>${tag(h.res)}</td><td class="${h.out||h.pick===h.res?'up':'down'}">${h.out?`Cashed out ${c100(h.out)}<br><span class="dim">${clock(h.at)}</span>`:h.pick===h.res?'Won':'Lost'}${h.buy?'<br>'+cash(made(h)):''}</td></tr>`).join('')||'<tr><td colspan="4" class="dim">No finished picks yet.</td></tr>');
 }
 stream();tick();kalshi();history();setInterval(kalshi,2000);setInterval(buy,1000);score();setInterval(score,10000);setInterval(tick,15000);setInterval(history,60000);setInterval(draw,1000);
 </script>
 <script src="hours.js"></script>
 <script src="extras.js"></script>
+<script src="cats.js"></script>
   <script src="flow.js"></script>
 </body></html>
