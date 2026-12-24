@@ -34,7 +34,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:8px 4px;b
 <div class="card"><div class="label">What the bots are betting</div><div class="val" id="tally">--</div><div class="bar" id="bar"></div><div class="dim" id="chance"></div></div>
 <div class="card"><table id="bots"></table></div>
 </aside>
-<footer>Prices for picks: <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">CoinGecko</a>, updated about every 30 seconds, so they can differ from the chart. Round targets and odds come from Kalshi. No real bets are placed. Not financial advice. Not affiliated with Kalshi. Keep this page open to build a record. Bots are simplified ports of open-source projects (<a href="LICENSES.txt">licenses</a>).</footer>
+<footer>Prices for picks: Coinbase, live, with <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">CoinGecko</a> as backup, so they can differ from the chart. Round targets and odds come from Kalshi. No real bets are placed. Not financial advice. Not affiliated with Kalshi. The record is kept all day, even with this page closed. Bots are simplified ports of open-source projects (<a href="LICENSES.txt">licenses</a>).</footer>
 </main><script>
 const $=id=>document.getElementById(id),API='https://api.coingecko.com/api/v3/';
 const money=n=>'$'+n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -43,14 +43,36 @@ let S={w:0,l:0,r:null,bots:{},past:[],prev:null,pending:[]};
 try{S=Object.assign(S,JSON.parse(localStorage.getItem('mhg2')))}catch(e){}
 if(S.v!==3){S.v=3;S.bots={}}
 const save=()=>{try{localStorage.setItem('mhg2',JSON.stringify(S))}catch(e){}};
-async function history(){
-  try{const j=await (await fetch(API+'coins/bitcoin/market_chart?vs_currency=usd&days=1')).json();
-    if(j.prices){const last=j.prices[j.prices.length-1][0];points=j.prices.concat(points.filter(p=>p[0]>last))}}catch(e){}
+// Live Bitcoin price: Coinbase stream first, CoinGecko as the backup
+const CB='https://api.exchange.coinbase.com/products/BTC-USD/';
+let feedAt=0,pushAt=0;
+function setPrice(v){
+  if(!(v>0))return;const now=Date.now();price=v;feedAt=now;error='';
+  if(now-pushAt<1000)return;pushAt=now;
+  points.push([now,v]);live.push([now,v]);live=live.filter(p=>p[0]>now-2400000);round();
 }
+async function history(){
+  let h=null;
+  try{const j=await (await fetch(CB+'candles?granularity=300')).json();
+    if(Array.isArray(j)&&j.length)h=j.map(c=>[(c[0]+300)*1000,c[4]]).filter(p=>p[0]<=Date.now()).sort((a,b)=>a[0]-b[0])}catch(e){}
+  if(!h||!h.length)try{h=(await (await fetch(API+'coins/bitcoin/market_chart?vs_currency=usd&days=1')).json()).prices}catch(e){}
+  if(h&&h.length){const last=h[h.length-1][0];points=h.concat(points.filter(p=>p[0]>last))}
+}
+function stream(){
+  let ws;try{ws=new WebSocket('wss://ws-feed.exchange.coinbase.com')}catch(e){setTimeout(stream,5000);return}
+  let heard=Date.now();
+  const dog=setInterval(()=>{if(Date.now()-heard>20000)ws.close()},5000);
+  ws.onopen=()=>ws.send(JSON.stringify({type:'subscribe',product_ids:['BTC-USD'],channels:['ticker']}));
+  ws.onmessage=e=>{heard=Date.now();try{const j=JSON.parse(e.data);if(j.type==='ticker')setPrice(+j.price)}catch(x){}};
+  ws.onclose=()=>{clearInterval(dog);setTimeout(stream,3000)};
+}
+// Only asks when the stream has gone quiet
 async function tick(){
-  try{const r=await fetch(API+'simple/price?ids=bitcoin&vs_currencies=usd');if(!r.ok)throw 0;
-    price=(await r.json()).bitcoin.usd;points.push([Date.now(),price]);live.push([Date.now(),price]);live=live.filter(p=>p[0]>Date.now()-2400000);error='';round()}
-  catch(e){error='Price feed is busy. Trying again.'}
+  if(Date.now()-feedAt<10000)return;
+  const get=async(u,f)=>{const r=await fetch(u);if(!r.ok)throw 0;setPrice(f(await r.json()))};
+  try{await get(CB+'ticker',j=>+j.price)}
+  catch(e){try{await get(API+'simple/price?ids=bitcoin&vs_currencies=usd',j=>j.bitcoin.usd)}
+    catch(x){if(Date.now()-feedAt>20000)error='Price feed is busy. Trying again.'}}
   draw();
 }
 function at(t){let v=null;for(const p of points){if(p[0]<=t)v=p[1];else break}return v}
@@ -156,9 +178,22 @@ function bots(target,secs){
     ['Cheap Consensus',dw,need(()=>cheap(follow))],['Bid Climb',mt,need(climb)],['Wide Trend',mt,need(wide)]
   ].map(([name,repo,out])=>out?[name,out[0],out[1],repo]:[name,null,'waiting for Kalshi to open a round',repo,true]);
 }
+// One record for everyone, kept by the scorekeeper even when this page is closed.
+// If it cannot be reached, the page keeps score by itself like before.
+const SCORE='https://mhg-score.josealv854.workers.dev/';
+let sharedAt=0,logAt=-1;
+const shared=()=>Date.now()-sharedAt<60000;
+async function score(){
+  try{const r=await fetch(SCORE+'?n='+logAt);if(!r.ok)return;const j=await r.json();
+    if(!j.bots||Date.now()-j.beat>1200000)return;
+    sharedAt=Date.now();S.w=j.w;S.l=j.l;S.bots=j.bots;S.past=j.past;if(j.log){S.log=j.log;logAt=j.last}
+    const start=Math.floor(Date.now()/900000)*900000;
+    if(j.r&&j.r.start===start&&!(S.r&&S.r.shared&&S.r.start===start))S.r=Object.assign({},j.r,{shared:1});
+    save();draw()}catch(e){}
+}
 function settle(r,res){
   S.prev=res;
-  if(!r.pick)return;
+  if(!r.pick||r.shared||shared())return;
   res===r.pick?S.w++:S.l++;
   for(const [n,v] of Object.entries(r.votes)){const b=S.bots[n]||(S.bots[n]=[0,0]);if(v)b[v===res?0:1]++}
   S.past.unshift({t:r.start+900000,pick:r.pick,res});S.past.length=Math.min(S.past.length,10);
@@ -174,7 +209,7 @@ function round(){
   }
   if(!S.r)S.r={start,target:into<=60?price:null,pick:null,votes:{}};
   if(k&&!S.r.pick){S.r.ticker=k.ticker;S.r.target=k.floor_strike}
-  if(S.r.target&&!S.r.pick&&into>=420&&into<=510){
+  if(!shared()&&S.r.target&&!S.r.pick&&into>=420&&into<=510){
     const b=bots(S.r.target,900-into),up=b.filter(x=>x[1]==='UP').length,down=b.filter(x=>x[1]==='DOWN').length;
     const p=chance(S.r.target,900-into,120);
     const share=up+down?up/(up+down):.5,blend=p==null?share:(share+p)/2;
@@ -211,9 +246,14 @@ function draw(){
   $('tally').innerHTML=`<span class="up">${up} UP ${pu}%</span> &nbsp; <span class="down">${down} DOWN ${t?100-pu:0}%</span>`;
   $('bar').innerHTML=`<div style="width:${pu}%;background:var(--up)"></div><div style="width:${t?100-pu:0}%;background:var(--down)"></div>`;
   const p=chance(target,left,120);
+  // Each bot right now: its locked bet once the round is locked, its current bet before that
+  const locked=r&&r.pick,bet=x=>locked?r.votes[x[0]]:x[1],good=x=>(bet(x)==='UP')===(gap>=0);
+  const inn=target?b.filter(bet):[],ahead=inn.filter(good).length;
+  const status=x=>!target||!bet(x)?'':`<br><span class="${good(x)?'up':'down'}">${good(x)?'Winning':'Losing'}</span>${locked?`<br><span class="dim">locked ${bet(x)}</span>`:''}`;
+  const rate=([w,l])=>`${w}-${l}`+(w+l?`<br><span class="dim">${Math.round(100*w/(w+l))}%</span>`:'');
   const kb=k?cents(k.yes_bid_dollars):null,ka=k?cents(k.yes_ask_dollars):null;
-  $('chance').textContent=(kb&&ka?`Kalshi odds: ${Math.round((kb+ka)*50)}% over. `:'')+(p==null?'':`Price-based estimate: ${Math.round(p*100)}% up. `)+`${b.filter(x=>!x[4]).length-t} sitting out, ${b.filter(x=>x[4]).length} waiting on a Kalshi round.`;
-  $('bots').innerHTML='<tr><th>Bot</th><th>Bet</th><th>W-L</th></tr>'+b.map(([name,v,why,repo,off])=>`<tr><td><b>${name}</b><br><span class="dim">${why}<br><a href="https://github.com/${repo}" target="_blank" rel="noopener">${repo}</a></span></td><td>${off?'<span class="tag">OFF</span>':tag(v)}</td><td>${(S.bots[name]||[0,0]).join('-')}</td></tr>`).join('');
+  $('chance').textContent=(inn.length?`Right now ${ahead} winning, ${inn.length-ahead} losing. `:'')+(kb&&ka?`Kalshi odds: ${Math.round((kb+ka)*50)}% over. `:'')+(p==null?'':`Price-based estimate: ${Math.round(p*100)}% up. `)+`${b.filter(x=>!x[4]).length-t} sitting out, ${b.filter(x=>x[4]).length} waiting on a Kalshi round.`;
+  $('bots').innerHTML='<tr><th>Bot</th><th>Bet</th><th>W-L</th></tr>'+b.map(([name,v,why,repo,off])=>`<tr><td><b>${name}</b><br><span class="dim">${why}<br><a href="https://github.com/${repo}" target="_blank" rel="noopener">${repo}</a></span></td><td>${off?'<span class="tag">OFF</span>':tag(v)}${status([name,v])}</td><td>${rate(S.bots[name]||[0,0])}</td></tr>`).join('');
   if(r&&r.pick){
     const win=(r.pick==='UP')===(gap>=0),close=Math.abs(gap)<10;
     $('call').innerHTML=`<span class="${r.pick==='UP'?'up':'down'}">${r.pick}</span>`;
@@ -228,7 +268,7 @@ function draw(){
   }
   $('past').innerHTML='<tr><th>Round ended</th><th>Pick</th><th>Result</th><th></th></tr>'+(S.past.map(h=>`<tr><td>${new Date(h.t).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}</td><td>${tag(h.pick)}</td><td>${tag(h.res)}</td><td class="${h.pick===h.res?'up':'down'}">${h.pick===h.res?'Won':'Lost'}</td></tr>`).join('')||'<tr><td colspan="4" class="dim">No finished picks yet.</td></tr>');
 }
-history().then(tick).then(kalshi);setInterval(kalshi,10000);setInterval(tick,30000);setInterval(history,600000);setInterval(draw,1000);
+stream();tick();kalshi();history();setInterval(kalshi,5000);score();setInterval(score,10000);setInterval(tick,15000);setInterval(history,600000);setInterval(draw,1000);
 </script>
 <script src="hours.js"></script>
 <script src="extras.js"></script>
