@@ -1,7 +1,7 @@
 // Live buying, selling and whale trades from the public Hyperliquid BTC feed. Display only.
 (function(){
 const WHALE=100000,el=(t,c,h)=>{const e=document.createElement(t);e.className=c||'';e.innerHTML=h||'';return e};
-const css=el('style','','#tv{height:600px}.flow{display:grid;grid-template-columns:1fr 1fr;gap:10px}.flow .card{margin:0 0 14px;padding:12px}@media(max-width:820px){#tv{height:440px}}');
+const css=el('style','','#tv{height:600px!important}.flow{display:grid;grid-template-columns:1fr 1fr;gap:10px}.flow .card{margin:0 0 14px;padding:12px}@media(max-width:820px){#tv{height:440px!important}}');
 document.head.appendChild(css);
 const box=el('div','',`<div class="card"><div class="label">Right now, last 60 seconds</div><div class="val" id="fmood">Connecting...</div><div class="bar"><div id="fbb" style="background:var(--up)"></div><div id="fsb" style="background:var(--down)"></div></div><div class="dim" id="ftrend"></div></div>
 <div class="flow"><div class="card"><div class="label">Buying</div><div class="val up" id="fbuy">--</div><div class="dim" id="fbn"></div></div><div class="card"><div class="label">Selling</div><div class="val down" id="fsell">--</div><div class="dim" id="fsn"></div></div></div>
