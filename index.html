@@ -35,7 +35,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:8px 4px;b
 <div class="card"><div class="label">What the bots are betting</div><div class="val" id="tally">--</div><div class="bar" id="bar"></div><div class="dim" id="chance"></div></div>
 <div class="card"><table id="bots"></table></div>
 </aside>
-<footer>Prices for picks: Coinbase, live, with <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">CoinGecko</a> as backup, so they can differ from the chart. Round targets and odds come from Kalshi. No real bets are placed. The $100 per pick is pretend, before fees. A cash out at a profit counts as a win. Not financial advice. Not affiliated with Kalshi. The record is kept all day, even with this page closed. Bots are simplified ports of open-source projects (<a href="LICENSES.txt">licenses</a>).</footer>
+<footer>Prices for picks: Coinbase, live, with <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">CoinGecko</a> as backup, so they can differ from the chart. Round targets and odds come from Kalshi. No real bets are placed. The $100 per pick is pretend, before fees. A cash out at a profit counts as a win. Getting out early at a loss counts as a loss. Not financial advice. Not affiliated with Kalshi. The record is kept all day, even with this page closed. Bots are simplified ports of open-source projects (<a href="LICENSES.txt">licenses</a>).</footer>
 </main><script>
 const $=id=>document.getElementById(id),API='https://api.coingecko.com/api/v3/';
 const money=n=>'$'+n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -303,7 +303,7 @@ function draw(){
     $('state').innerHTML=close?'Too close to say':`<span class="${win?'up':'down'}">${win?'Winning':'Losing'} by ${money(Math.abs(gap))}</span>`;
     art(close?'wait':win?'up':'down');$('note').textContent=error||'Locked in for this round.';
     const sell=r.pick==='UP'?kb:ka?1-ka:null;
-    if(r.out){$('state').innerHTML=`Cashed out ${cash(made(r))}`;$('note').textContent=`Bought at ${c100(r.buy)}, sold at ${c100(r.out)} at ${clock(r.at)}. Pretend $100.`}
+    if(r.out){$('state').innerHTML=`${r.out<r.buy?'Got out early':'Cashed out'} ${cash(made(r))}`;$('note').textContent=`Bought at ${c100(r.buy)}, sold at ${c100(r.out)} at ${clock(r.at)}. Pretend $100.`}
     else if(r.buy&&!error)$('note').innerHTML=`Bought ${r.pick} at ${c100(r.buy)}.`+(sell?` $100 is now $${(100*sell/r.buy).toFixed(2)} (${cash(100*sell/r.buy-100)}). Pretend money.`:'');
   }else{
     const into=900-left,soon=exact&&into<=600;
@@ -312,7 +312,7 @@ function draw(){
     $('note').textContent=error||(soon?'Picks between minute 5 and minute 10.':'This round was joined late, so MHG is not counting a pick.');
     art('wait');
   }
-  $('past').innerHTML='<tr><th>Round ended</th><th>Pick</th><th>Result</th><th></th></tr>'+(S.past.map(h=>`<tr><td>${new Date(h.t).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}</td><td>${tag(h.pick)}${h.buy?`<br><span class="dim">at ${c100(h.buy)}</span>`:''}</td><td>${tag(h.res)}</td><td class="${h.out||h.pick===h.res?'up':'down'}">${h.out?`Cashed out ${c100(h.out)}<br><span class="dim">${clock(h.at)}</span>`:h.pick===h.res?'Won':'Lost'}${h.buy?'<br>'+cash(made(h)):''}</td></tr>`).join('')||'<tr><td colspan="4" class="dim">No finished picks yet.</td></tr>');
+  $('past').innerHTML='<tr><th>Round ended</th><th>Pick</th><th>Result</th><th></th></tr>'+(S.past.map(h=>`<tr><td>${new Date(h.t).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}</td><td>${tag(h.pick)}${h.buy?`<br><span class="dim">at ${c100(h.buy)}</span>`:''}</td><td>${tag(h.res)}</td><td class="${(h.out?h.out>h.buy:h.pick===h.res)?'up':'down'}">${h.out?`${h.out<h.buy?'Got out early':'Cashed out'} ${c100(h.out)}<br><span class="dim">${clock(h.at)}</span>`:h.pick===h.res?'Won':'Lost'}${h.buy?'<br>'+cash(made(h)):''}</td></tr>`).join('')||'<tr><td colspan="4" class="dim">No finished picks yet.</td></tr>');
 }
 stream();tick();kalshi();history();setInterval(kalshi,2000);setInterval(buy,1000);score();setInterval(score,10000);setInterval(tick,15000);setInterval(history,60000);alts();setInterval(alts,15000);setInterval(draw,1000);
 </script>
