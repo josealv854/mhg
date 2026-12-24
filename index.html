@@ -11,7 +11,7 @@ header{display:flex;justify-content:space-between;align-items:center;flex-wrap:w
 main{max-width:1180px;margin:auto;padding:0 16px 30px;display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:14px}
 .card{background:linear-gradient(180deg,#141b27,#10151f);border:1px solid var(--line);border-radius:14px;padding:16px;box-shadow:0 10px 30px #0006;margin-bottom:14px}
 .label{color:var(--dim);font-size:11px;letter-spacing:2px;text-transform:uppercase}.dim{color:var(--dim);font-size:13px}
-.up{color:var(--up)}.down{color:var(--down)}a{color:#6cb2ff}
+td a{overflow-wrap:anywhere}.up{color:var(--up)}.down{color:var(--down)}a{color:#6cb2ff}
 .hero{display:grid;grid-template-columns:1fr 200px;align-items:center;border-color:#5a4a12}
 #call{font-size:56px;font-weight:900;line-height:1.1}#state{font-size:20px;font-weight:700}#anim svg{width:100%;display:block}
 .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.stats .card{margin:0 0 14px;padding:12px}.val{font-size:22px;font-weight:800;font-variant-numeric:tabular-nums}
@@ -26,6 +26,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:8px 4px;b
 <main><section>
 <div class="card hero"><div><div class="label">MHG's pick</div><div id="call">...</div><div id="state"></div><div class="dim" id="note"></div></div><div id="anim"></div></div>
 <div class="stats"><div class="card"><div class="label">Bitcoin</div><div class="val" id="price">--</div></div><div class="card"><div class="label">Round target</div><div class="val" id="target">--</div><div class="dim" id="gap"></div></div><div class="card"><div class="label">Time left</div><div class="val" id="left">--</div></div></div>
+<div class="stats" style="grid-template-columns:1fr 1fr"><div class="card"><div class="label">Price to buy UP</div><div class="val up" id="buyup">--</div><div class="dim" id="oddsup"></div></div><div class="card"><div class="label">Price to buy DOWN</div><div class="val down" id="buydn">--</div><div class="dim" id="oddsdn"></div></div></div>
 <div class="card"><div id="tv" class="tradingview-widget-container"><div class="tradingview-widget-container__widget" style="height:100%"></div>
 <script src="https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js" async>{"autosize":true,"symbol":"BITSTAMP:BTCUSD","interval":"1","theme":"dark","style":"1","timezone":"America/Los_Angeles","hide_side_toolbar":true,"allow_symbol_change":false}</script></div>
 <div class="dim">Chart by <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView</a></div></div>
@@ -47,14 +48,14 @@ const save=()=>{try{localStorage.setItem('mhg2',JSON.stringify(S))}catch(e){}};
 const CB='https://api.exchange.coinbase.com/products/BTC-USD/';
 let feedAt=0,pushAt=0;
 function setPrice(v){
-  if(!(v>0))return;const now=Date.now();price=v;feedAt=now;error='';
+  if(!(v>0))return;const now=Date.now();price=v;feedAt=now;error='';paint();
   if(now-pushAt<1000)return;pushAt=now;
   points.push([now,v]);live.push([now,v]);live=live.filter(p=>p[0]>now-2400000);round();
 }
 async function history(){
   let h=null;
-  try{const j=await (await fetch(CB+'candles?granularity=300')).json();
-    if(Array.isArray(j)&&j.length)h=j.map(c=>[(c[0]+300)*1000,c[4]]).filter(p=>p[0]<=Date.now()).sort((a,b)=>a[0]-b[0])}catch(e){}
+  try{const j=await (await fetch(CB+'candles?granularity=60')).json();
+    if(Array.isArray(j)&&j.length){bars=j.filter(c=>(c[0]+60)*1000<=Date.now()).sort((a,b)=>a[0]-b[0]);h=bars.map(c=>[(c[0]+60)*1000,c[4]])}}catch(e){}
   if(!h||!h.length)try{h=(await (await fetch(API+'coins/bitcoin/market_chart?vs_currency=usd&days=1')).json()).prices}catch(e){}
   if(h&&h.length){const last=h[h.length-1][0];points=h.concat(points.filter(p=>p[0]>last))}
 }
@@ -98,10 +99,22 @@ function chance(target,secs,mins){
 }
 // Ported from open-source Kalshi BTC bots, adapted to this price feed. Notices: LICENSES.txt
 const RELAY='https://mhg-relay.josealv854.workers.dev/';
-let market=null,marketAt=0,quotes=[],kprev=null;
+let market=null,marketAt=0,quotes=[],kprev=null,bars=[];
 const cents=x=>{const v=parseFloat(x);return v>0&&v<1?v:null};
 const kal=()=>market&&Date.now()-marketAt<40000&&Date.parse(market.close_time)>Date.now()?market:null;
+// Live price to buy each side on Kalshi, before fees
+function buy(){
+  const k=kal();for(const [id,v] of [['up',k&&cents(k.yes_ask_dollars)],['dn',k&&cents(k.no_ask_dollars)]]){
+    $('buy'+id).textContent=v?(v*100).toFixed(1).replace('.0','')+'¢':'--';$('odds'+id).textContent=v?'pays $1 if right':'';}
+}
+// The price moves on screen the moment a trade comes in
+let painting=0;
+function paint(){
+  if(painting)return;painting=1;requestAnimationFrame(()=>{painting=0;$('price').textContent=money(price)});
+}
+let asking=0;
 async function kalshi(){
+  if(document.hidden&&Date.now()-marketAt<20000||Date.now()-asking<4000)return;asking=Date.now();
   try{const j=await (await fetch(RELAY)).json(),now=Date.now();
     const m=(j.open||[]).find(m=>m.floor_strike&&Date.parse(m.open_time)<=now&&Date.parse(m.close_time)>now);
     if(m&&(!market||market.ticker!==m.ticker))quotes=[];
@@ -111,8 +124,8 @@ async function kalshi(){
     const last=done.find(m=>{const age=now-Date.parse(m.close_time);return age>=0&&age<900000});
     kprev=last?(last.result==='yes'?'UP':'DOWN'):null;
     S.pending=S.pending.filter(r=>{const d=done.find(m=>m.ticker===r.ticker);if(d)settle(r,d.result==='yes'?'UP':'DOWN');return !d&&now-r.start<4500000});
-    save();round();draw();
-  }catch(e){}
+    save();round();draw();buy();
+  }catch(e){}asking=0;
 }
 function bots(target,secs){
   const now=Date.now(),seen=live.filter(p=>p[0]<=now-55000).pop(),s60=seen&&now-seen[0]<120000?seen[1]:null;
@@ -133,22 +146,10 @@ function bots(target,secs){
     return score>.05?['UP','momentum score +'+score.toFixed(2)]:score<-.05?['DOWN','momentum score '+score.toFixed(2)]:[null,'mixed signals']};
   const blend=()=>{const p=chance(target,secs,60);return p==null?null:mid==null?p:(p+mid)/2};
   const prevOut=prev?[prev,'same as last round']:[null,'waiting on last round'];
-  const cheap=([v,why])=>{if(!v)return [null,why];const ask=v==='UP'?ya:na;return ask==null||ask>.45?[null,'that side costs over 45c']:[v,why+', and it is cheap']};
   const trends=()=>{const side=price>target?'UP':'DOWN';return [1,3,5].every(n=>{const v=px(now-n*60000);return v&&!(side==='UP'?price<v:price>v)})?side:null};
   const bid=side=>side==='UP'?yb:1-ya,spread=yb&&ya?ya-yb:null,left=secs/60;
   const win=()=>left<5||left>13?'only votes 13 to 5 min left':spread==null?'no prices':spread>.08?'spread too wide':null;
   const since=sec=>quotes.filter(q=>q[0]>=now-sec*1000).map(q=>q[1]);
-  const late=()=>{if(left<1.75||left>5)return [null,'only votes 5 to 1.75 min left'];
-    let side=null;if(ya>=.93&&ya<=.95)side='UP';if(na>=.93&&na<=.95)side='DOWN';if(!side)return [null,'no side priced 93-95c'];
-    const move=(price-target)/target*100;if((move>0)!==(side==='UP'))return [null,'BTC disagrees with price'];
-    if(Math.abs(move)<(left>3.5?.1:.06))return [null,'move too small'];
-    return (px(now-60000)-px(now-180000)>0)!==(side==='UP')?[null,'momentum faded']:[side,'late move looks settled']};
-  const floor=()=>{if(secs>420)return [null,'only votes with 7 min or less'];
-    const r=returns(1440);if(!r||price*r.reduce((a,x)=>a+Math.abs(x),0)/r.length/Math.sqrt(5)<20)return [null,'BTC too quiet'];
-    const side=trends();if(!side)return [null,'trends disagree'];if(spread==null)return [null,'no prices'];
-    return bid(side)<.75||bid(side)>.94?[null,'price outside 75-94c']:spread>.1?[null,'spread too wide']:[side,'trends agree']};
-  const longshot=()=>{const why=win();if(why)return [null,why];if(mid<.85)return [null,'over not priced 85c+'];
-    const v=px(now-120000);return !v||Math.abs(price/v-1)>.003?[null,'BTC trending']:['DOWN','bets against an expensive favorite']};
   const momentum=()=>{const why=win();if(why)return [null,why];const q=since(180);if(q.length<4)return [null,'warming up'];
     const ch=q[q.length-1]/q[0]-1;return Math.abs(ch)<.02?[null,'Kalshi price flat']:[ch>0?'UP':'DOWN','Kalshi over price moved '+(ch>0?'+':'')+Math.round(ch*100)+'%']};
   const reversal=()=>{const why=win();if(why)return [null,why];const q=since(300);if(q.length<10)return [null,'warming up'];
@@ -159,8 +160,22 @@ function bots(target,secs){
       const m=near[near.length-1][1];past.push(side==='UP'?m:1-m)}
     if(!past.every((v,i)=>!i||v-past[i-1]>=.01))return [null,'price not climbing'];
     return bid(side)<.1||bid(side)>.99?[null,'price out of range']:[side,'price climbing 3 minutes straight']};
-  const wide=()=>{if(secs<60||secs>420)return [null,'only votes 7 to 1 min left'];const side=trends();if(!side||spread==null)return [null,'trends disagree'];
-    return bid(side)<.55||bid(side)>.95?[null,'price outside 55-95c']:spread>.1?[null,'spread too wide']:[side,'trends agree']};
+  // Newer bots: these bet in most rounds before MHG locks its pick
+  const favorite=()=>mid==null?[null,'no prices']:mid===.5?[null,'dead even']:[mid>.5?'UP':'DOWN','Kalshi gives it '+Math.round(100*Math.max(mid,1-mid))+'%'];
+  const lead=()=>{if(bars.length<60)return [null,'not enough data'];const need=bars.slice(1).reduce((a,b,i)=>a+Math.abs(b[4]-bars[i][4]),0)/(bars.length-1)*1.25*Math.sqrt(left),gap=price-target;
+    return Math.abs(gap)>need?[gap>0?'UP':'DOWN','lead is bigger than usual moves']:[null,'lead too small to be safe']};
+  const agree=()=>{const side=trends();if(!side)return [null,'trends disagree'];if(spread==null)return [null,'no prices'];
+    return bid(side)<.55||bid(side)>.95?[null,'price outside 55-95c']:[side,'trends agree']};
+  const score=()=>{if(bars.length<40)return [null,'not enough data'];
+    const c=bars.slice(-90).map(b=>b[4]).concat(price),n=c.length-1,d1=price-c[n-1],d3=price-c[n-3],far=(price-target)/target,s=Math.sign(far),a=Math.abs(far);let up=1,dn=1;
+    const add=(v,w)=>{v>0?up+=w:v<0?dn+=w:0},ema=(x,k)=>{let e=x[0];return x.map(v=>e+=(v-e)*2/(k+1))};
+    if(a>.0005){add(s,3*(a>.003?5:a>.0015?3:1.5));add(d1,s*d1>0?1.5:1)}
+    add(d1,1.89*(d1*d3>0?Math.abs(d1)>Math.abs(d3)/3?3:2:1));
+    let g=0,l=0;for(let i=1;i<=n;i++){const x=c[i]-c[i-1];g+=(Math.max(x,0)-g)/8;l+=(Math.max(-x,0)-l)/8}
+    const rsi=g+l?100*g/(g+l):50;add(rsi-50,rsi>=60||rsi<=40?5.84:rsi>=55||rsi<=45?2.92:0);
+    const f=ema(c,6),z=ema(c,13),line=f.map((v,i)=>v-z[i]);add(line[n]-ema(line,5)[n],.3);add(line[n],.3);
+    const h=bars.slice(-60),vol=h.reduce((t,b)=>t+b[5],0);if(vol)add(price-h.reduce((t,b)=>t+b[5]*(b[1]+b[2]+b[4])/3,0)/vol,.3);
+    return prob(up/(up+dn))};
   const need=f=>k&&target?f():null;
   const dw='DeweyMarco/simple-kalshi-bot',sz='simonziervogel/trading-bot',mt='mohamadtarabulsi/kxbtc-trading-bot';
   return [
@@ -173,9 +188,9 @@ function bots(target,secs){
     ['Previous Result',dw,prevOut],
     ['60s Momentum',dw,m60?[m60,'last 60 seconds']:[null,why60]],
     ['15m Momentum',dw,past?[price>past?'UP':'DOWN','last 15 minutes']:[null,'not enough data']],
-    ['Late Entry','fabricio-sousa/mystic-bot',need(late)],['Trend Floor',mt,need(floor)],['Longshot Fade',sz,need(longshot)],
-    ['Price Momentum',sz,need(momentum)],['Reversal',sz,need(reversal)],['Cheap Previous',dw,need(()=>cheap(prevOut))],
-    ['Cheap Consensus',dw,need(()=>cheap(follow))],['Bid Climb',mt,need(climb)],['Wide Trend',mt,need(wide)]
+    ['Price Momentum',sz,need(momentum)],['Reversal',sz,need(reversal)],['Bid Climb',mt,need(climb)],
+    ['Kalshi Favorite','ammaarrehman/trading-lab',need(favorite)],['Safe Lead','matusnemec5/kalshi_15min_markets_research',need(lead)],
+    ['Trend Agree',mt,need(agree)],['Indicator Score','masterputra169/polymarket-btc-15-minutes',need(score)]
   ].map(([name,repo,out])=>out?[name,out[0],out[1],repo]:[name,null,'waiting for Kalshi to open a round',repo,true]);
 }
 // One record for everyone, kept by the scorekeeper even when this page is closed.
@@ -212,7 +227,8 @@ function round(){
   if(!shared()&&S.r.target&&!S.r.pick&&into>=300&&into<=600){
     const b=bots(S.r.target,900-into),up=b.filter(x=>x[1]==='UP').length,down=b.filter(x=>x[1]==='DOWN').length;
     const p=chance(S.r.target,900-into,120);
-    const share=up+down?up/(up+down):.5,blend=p==null?share:(share+p)/2;
+    const share=up+down?up/(up+down):.5,yb=k?cents(k.yes_bid_dollars):null,ya=k?cents(k.yes_ask_dollars):null;
+    const parts=[share];if(p!=null)parts.push(p);if(yb&&ya)parts.push((yb+ya)/2);const blend=parts.reduce((a,b)=>a+b)/parts.length;
     // A strong signal locks early, otherwise the best answer at minute 9
     if(into>=540||Math.abs(blend-.5)>=.25){S.r.pick=blend>=.5?'UP':'DOWN';S.r.votes=Object.fromEntries(b.map(x=>[x[0],x[1]]))}
   }
@@ -269,7 +285,7 @@ function draw(){
   }
   $('past').innerHTML='<tr><th>Round ended</th><th>Pick</th><th>Result</th><th></th></tr>'+(S.past.map(h=>`<tr><td>${new Date(h.t).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}</td><td>${tag(h.pick)}</td><td>${tag(h.res)}</td><td class="${h.pick===h.res?'up':'down'}">${h.pick===h.res?'Won':'Lost'}</td></tr>`).join('')||'<tr><td colspan="4" class="dim">No finished picks yet.</td></tr>');
 }
-stream();tick();kalshi();history();setInterval(kalshi,5000);score();setInterval(score,10000);setInterval(tick,15000);setInterval(history,600000);setInterval(draw,1000);
+stream();tick();kalshi();history();setInterval(kalshi,2000);setInterval(buy,1000);score();setInterval(score,10000);setInterval(tick,15000);setInterval(history,60000);setInterval(draw,1000);
 </script>
 <script src="hours.js"></script>
 <script src="extras.js"></script>

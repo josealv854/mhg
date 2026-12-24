@@ -12,8 +12,10 @@ MIT License:
   Copyright (c) 2026 Simon Ziervogel    https://github.com/simonziervogel/trading-bot
   Copyright (c) 2026 greenlincoln05     https://github.com/greenlincoln05/jshje3bn32df3xdsfs
   Copyright (c) 2026 Hamad              https://github.com/hamad-khawaja/kalshi-trading-bot
-  Copyright (c) 2026 Fabricio Sousa     https://github.com/fabricio-sousa/mystic-bot
   Copyright (c) 2026 mohamadtarabulsi   https://github.com/mohamadtarabulsi/kxbtc-trading-bot
+  Copyright (c) 2026 Ammaar Rehman       https://github.com/ammaarrehman/trading-lab
+  Copyright (c) 2026 matusnemec5         https://github.com/matusnemec5/kalshi_15min_markets_research
+  Copyright (c) 2026 masterputra169      https://github.com/masterputra169/polymarket-btc-15-minutes
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
