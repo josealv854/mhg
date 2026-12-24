@@ -4,7 +4,7 @@ if (!S.log) S.log = S.past.slice().reverse().map(h => [h.t, h.pick === h.res ? 1
 const first = settle;
 settle = (r, res) => {
   first(r, res);
-  if (!r.pick) return;
+  if (!r.pick || r.shared || shared()) return;
   S.log.push([r.start + 900000, res === r.pick ? 1 : 0]);
   S.log = S.log.slice(-3000);
   save();
@@ -39,12 +39,12 @@ function draw() {
   const hot = hours.filter(x => x.streak >= 7);
   const total = S.log.length, wins = S.log.filter(x => x[1]).length;
   page.innerHTML =
-    '<div class="card"><div class="label">Overall on this device</div><div class="val">' + (total ? Math.round(100 * wins / total) + '% right (' + wins + ' of ' + total + ')' : 'No finished picks yet') + '</div></div>' +
+    '<div class="card"><div class="label">Overall</div><div class="val">' + (total ? Math.round(100 * wins / total) + '% right (' + wins + ' of ' + total + ')' : 'No finished picks yet') + '</div></div>' +
     '<div class="card"><div class="label">Best hours so far</div><div class="val">' + (ready.length ? ready.slice(0, 3).map(x => span(x.h) + ': <span class="up">' + x.pct + '%</span>').join('<br>') : 'Not enough picks yet') + '</div><div class="dim">An hour is ranked after 8 finished picks.</div></div>' +
     '<div class="card"><div class="label">Right every day for 7 days straight</div><div class="val">' + (hot.length ? hot.map(x => span(x.h) + ' (' + x.streak + ' days)').join('<br>') : 'None yet') + '</div></div>' +
     '<div class="card"><table><tr><th>Hour</th><th>Right</th><th>Wrong</th><th>Win rate</th><th>Days in a row</th></tr>' +
     ready.concat(rest).map(x => '<tr><td>' + span(x.h) + '</td><td class="up">' + x.w + '</td><td class="down">' + (x.n - x.w) + '</td><td>' + (x.pct === null ? '--' : x.pct + '%' + (x.n < 8 ? ' <span class="dim">(too few)</span>' : '')) + '</td><td>' + x.streak + '</td></tr>').join('') +
-    '</table></div><div class="dim">Times are your local time. Past results do not predict the next round, and some streaks happen by luck. Picks are only recorded while this page is open.</div>';
+    '</table></div><div class="dim">Times are your local time. Past results do not predict the next round, and some streaks happen by luck.</div>';
 }
 const [a, b] = nav.querySelectorAll('button');
 const show = hours => { live.hidden = hours; page.hidden = !hours; a.className = hours ? '' : 'on'; b.className = hours ? 'on' : ''; if (hours) draw(); };
