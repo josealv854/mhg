@@ -1,12 +1,12 @@
 // "Cat table" tab: every bot is a cat at MHG's table. For fun, it only shows what the bots are already doing
 (() => {
 const CATS = {
-  'Fair Value': ['Professor', 'VbnUQpnihPSIgIXuZv'], 'Long Window': ['Grandpa', 'wr7oA0rSjnWuiLJOY5'], 'Settle Average': ['Average Joe', 'hECJDGJs4hQjjWLqRV'],
-  'Oracle Blend': ['Wizard', 'HUZg0XriVSvtNGdd2h'], 'Momentum Mix': ['Turbo', 'S0Nokl7V0t4mfoYkLF'], 'Follow + Momentum': ['Copycat', 'GbIvRsS9XPeg2k04ey'],
-  'Previous Result': ['Alex', 'pY8jLmZw0ElqvVeRH4'], '60s Momentum': ['Speedy', 'gSQp32H82WETR5EFO6'], '15m Momentum': ['Sleepy', '9413uBuyBIBi3PWekt'],
+  'Fair Value': ['Professor', 'VbnUQpnihPSIgIXuZv'], 'Held The Line': ['Bouncer', 'wr7oA0rSjnWuiLJOY5'], 'Full House': ['High Roller', 'hECJDGJs4hQjjWLqRV'],
+  'Coin Crew': ['Wizard', 'HUZg0XriVSvtNGdd2h'], 'Momentum Mix': ['Turbo', 'S0Nokl7V0t4mfoYkLF'], 'MACD Push': ['Mac', 'GbIvRsS9XPeg2k04ey'],
+  'Previous Result': ['Alex', 'pY8jLmZw0ElqvVeRH4'], 'Fresh Breakout': ['Houdini', 'gSQp32H82WETR5EFO6'], '15m Momentum': ['Sleepy', '9413uBuyBIBi3PWekt'],
   'Price Momentum': ['Day Trader', 'JIX9t2j0ZTN9S'], 'Reversal': ['Flip Flop', 'GAXXHdS0zXawVLOJLY'], 'Bid Climb': ['Sarge', '2zUn8hAwJwG4abiS0p'],
   'Kalshi Favorite': ['Birthday Boy', '3Wv80jfO3YVmmIDxqo'], 'Safe Lead': ['Safety First', 'IaGqkVQit54xT6BUDj'], 'Trend Agree': ['Yes Man', 'uyfgCPQeCjYMVxt2m3'],
-  'Indicator Score': ['Peepers', 'A0Zt7yuDULiy4ofmVD'], 'Pin Pricer': ['Detective', 'Zo0ltdanFtR5ZaXdWY'], 'Strong Favorite': ['The Boss', '5EBY6AefVg5D3wBNjK'], 'Done Deal': ['Shadow', 'hPuO1eVMcLnJu73HKJ']
+  'Indicator Score': ['Peepers', 'A0Zt7yuDULiy4ofmVD'], 'Time In Front': ['Detective', 'Zo0ltdanFtR5ZaXdWY'], 'Candle Run': ['The Boss', '5EBY6AefVg5D3wBNjK'], 'Done Deal': ['Shadow', 'hPuO1eVMcLnJu73HKJ'], 'Wick Pressure': ['Whiskers', 'k9z3ss8ddNgOQNvp3g']
 };
 const WON = 'ZIcOEgfPoRoe4', LOST = '62bRBJV1ccA9nyLmKy', SCARED = 'GauxVoW9v7q59BmrDA', NEW = 'QaO94TsFEnZauKsboY';
 const cat = n => CATS[n] || [n, NEW], gif = id => 'https://i.giphy.com/media/' + id + '/200w.webp';
