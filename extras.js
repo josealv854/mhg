@@ -112,7 +112,7 @@ const now = Date.now(), r = S.r, k = kal();
 if (!r || !r.pick || r.cash || !k || k.ticker !== r.ticker || !price || error || r.start !== Math.floor(now / 900000) * 900000) { ticks = 0; return; }
 const into = (now - r.start) / 1000, up = r.pick === 'UP';
 const ya = cents(k.yes_ask_dollars), yb = cents(k.yes_bid_dollars), na = cents(k.no_ask_dollars);
-if (!r.entry) { const ask = up ? ya : na; if (ask && into <= 540) { r.entry = ask; r.at = now; save(); } return; }
+if (!r.entry) { const ask = up ? ya : na; if (ask && into <= 660) { r.entry = ask; r.at = now; save(); } return; }
 const sell = up ? yb : ya ? 1 - ya : null;
 if (!sell || now - r.at < 30000 || into > 870) { ticks = 0; return; }
 const fee = x => .07 * x * (1 - x), net = sell - fee(sell), gain = net - r.entry - fee(r.entry);
