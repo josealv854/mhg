@@ -24,6 +24,16 @@ page.innerHTML = '<div class="card"><div class="label">' + T.name + ', live</div
   '<div class="card"><div class="label">What the chart says</div><div id="stgauge" style="margin-top:10px"></div><p class="dim">TradingView\'s live rating from the price chart only. It does not look at the company, and it is not MHG\'s advice.</p></div>' +
   '<div class="card"><div class="label">The company</div><p>' + T.facts.join('<br>') + '</p><p class="dim">From its <a href="https://www.sec.gov/Archives/edgar/data/0001826889/000119312526455433/body-ex99_1.htm" target="_blank" rel="noopener">July to September 2026 results</a>.</p></div>' +
   '<div class="dim">The chart and rating are live. Everything else was checked ' + T.checked + ' at $' + T.price.toFixed(2) + ' a share. Targets: <a href="https://stockanalysis.com/stocks/bodi/forecast/" target="_blank" rel="noopener">StockAnalysis</a>. Very small stocks like this one can drop fast. Not financial advice.</div>';
+// Second stock: a fund, so it shows what it pays and holds instead of analyst targets
+const D = {sym: 'AMEX:DIV', price: 18.76, yearAgo: 17.45, pays: 0.106,
+  inside: [['Energy', 21.1], ['Real estate', 17.8], ['Industrial', 12.1], ['Everyday goods', 11.5], ['Utilities', 9.8], ['Everything else', 27.7]]};
+page.innerHTML += '<div class="card" style="margin-top:28px"><div class="label">Global X SuperDividend U.S. (DIV), live</div><div id="dvchart" style="margin-top:10px"></div></div>' +
+  '<div class="stats">' + stat('My stock', 'New', 'bought Dec 24, 2026') + stat('Pays out', (1200 * D.pays / D.price).toFixed(1) + '%', 'a year, paid monthly') + stat('Past year', pct(from(D.price, D.yearAgo)), 'price only, before payouts') + '</div>' +
+  '<div class="card"><div class="label">What is inside</div><table><tr><th>Kind of company</th><th>Share</th></tr>' + D.inside.map(c => '<tr><td>' + c[0] + '</td><td>' + c[1].toFixed(1) + '%</td></tr>').join('') +
+  '</table><p class="dim">DIV is a fund, not one company. It holds 50 U.S. stocks that pay high dividends, so there are no analyst targets to track.</p></div>' +
+  '<div class="card"><div class="label">What the chart says</div><div id="dvgauge" style="margin-top:10px"></div><p class="dim">A live rating from TradingView, from the price chart only. It is not advice from MHG.</p></div>' +
+  '<div class="card"><div class="label">The fund</div><p>It has paid about 10.6 cents a share every month since May.<br>The next payout goes to people who own it before Dec 30, 2026.<br>It costs 0.45% a year to own.<br>Over the past 10 years it made about 4.2% a year, payouts included.</p><p class="dim">From <a href="https://www.globalxetfs.com/funds/div/" target="_blank" rel="noopener">Global X</a>.</p></div>' +
+  '<div class="dim">The chart and rating are live. Everything else was checked Dec 24, 2026 at $' + D.price.toFixed(2) + ' a share. Payouts can be cut, and the price can fall by more than it pays. Not financial advice.</div>';
 document.querySelector('footer').closest('main').after(page);
 let made = 0;
 function widget(id, name, opts) {
@@ -42,6 +52,8 @@ tab.onclick = () => {
   tab.className = 'on';
   if (made++) return;
   widget('stchart', 'symbol-overview', {symbols: [[T.sym + '|1D']], height: 380, chartType: 'area', dateRanges: ['1d|1', '1m|30', '3m|60', '12m|1D', 'all|1M']});
+  widget('dvchart', 'symbol-overview', {symbols: [[D.sym + '|1D']], height: 380, chartType: 'area', dateRanges: ['1d|1', '1m|30', '3m|60', '12m|1D', 'all|1M']});
+  widget('dvgauge', 'technical-analysis', {symbol: D.sym, interval: '1D', height: 400, showIntervalTabs: true, displayMode: 'single'});
   widget('stgauge', 'technical-analysis', {symbol: T.sym, interval: '1D', height: 400, showIntervalTabs: true, displayMode: 'single'});
 };
 for (const t of tabs) t.addEventListener('click', () => { page.hidden = true; tab.className = ''; });
