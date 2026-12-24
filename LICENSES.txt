@@ -16,6 +16,9 @@ MIT License:
   Copyright (c) 2026 Ammaar Rehman       https://github.com/ammaarrehman/trading-lab
   Copyright (c) 2026 matusnemec5         https://github.com/matusnemec5/kalshi_15min_markets_research
   Copyright (c) 2026 masterputra169      https://github.com/masterputra169/polymarket-btc-15-minutes
+  Copyright (c) 2026 Kailen Vyas         https://github.com/kailenvyas121/crypto-prediction-market-fair-value
+  Copyright (c) 2026 Charles Ganu        https://github.com/Charlesganu2004/kalshi-15m-backtester
+  Copyright (c) 2026 Fabricio Sousa      https://github.com/fabricio-sousa/mystic-bot
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
