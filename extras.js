@@ -58,7 +58,7 @@ const live = document.querySelector('main'), hours = document.querySelector('mai
 const chatTab = document.createElement('button'), test = document.createElement('button'), page = document.createElement('main');
 chatTab.textContent = 'Live chat';
 test.textContent = 'Test alert';
-nav.append(chatTab, test);
+nav.append(chatTab);
 nav.style.cssText += ';display:flex;flex-wrap:wrap;row-gap:8px';
 test.onclick = () => alarm('This is a test. A real one shows up when the locked pick looks like it is going to lose.');
 page.id = 'chat';
