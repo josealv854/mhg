@@ -209,11 +209,12 @@ function round(){
   }
   if(!S.r)S.r={start,target:into<=60?price:null,pick:null,votes:{}};
   if(k&&!S.r.pick){S.r.ticker=k.ticker;S.r.target=k.floor_strike}
-  if(!shared()&&S.r.target&&!S.r.pick&&into>=420&&into<=510){
+  if(!shared()&&S.r.target&&!S.r.pick&&into>=300&&into<=600){
     const b=bots(S.r.target,900-into),up=b.filter(x=>x[1]==='UP').length,down=b.filter(x=>x[1]==='DOWN').length;
     const p=chance(S.r.target,900-into,120);
     const share=up+down?up/(up+down):.5,blend=p==null?share:(share+p)/2;
-    S.r.pick=blend>=.5?'UP':'DOWN';S.r.votes=Object.fromEntries(b.map(x=>[x[0],x[1]]));
+    // A strong signal locks early, otherwise the best answer at minute 9
+    if(into>=540||Math.abs(blend-.5)>=.25){S.r.pick=blend>=.5?'UP':'DOWN';S.r.votes=Object.fromEntries(b.map(x=>[x[0],x[1]]))}
   }
   save();
 }
@@ -260,10 +261,10 @@ function draw(){
     $('state').innerHTML=close?'Too close to say':`<span class="${win?'up':'down'}">${win?'Winning':'Losing'} by ${money(Math.abs(gap))}</span>`;
     art(close?'wait':win?'up':'down');$('note').textContent=error||'Locked in for this round.';
   }else{
-    const into=900-left,soon=exact&&into<=510;
+    const into=900-left,soon=exact&&into<=600;
     $('call').textContent=soon?'WAIT':'NEXT ROUND';
-    $('state').textContent=soon?`Picking in ${Math.max(0,Math.floor((420-into)/60))}:${String(Math.max(0,(420-into)%60)).padStart(2,'0')}`:'';
-    $('note').textContent=error||(soon?'Watching the bots first.':'This round was joined late, so MHG is not counting a pick.');
+    $('state').textContent=!soon?'':into>=300?'Picking any moment':`Picking opens in ${Math.floor((300-into)/60)}:${String((300-into)%60).padStart(2,'0')}`;
+    $('note').textContent=error||(soon?'Picks between minute 5 and minute 10.':'This round was joined late, so MHG is not counting a pick.');
     art('wait');
   }
   $('past').innerHTML='<tr><th>Round ended</th><th>Pick</th><th>Result</th><th></th></tr>'+(S.past.map(h=>`<tr><td>${new Date(h.t).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}</td><td>${tag(h.pick)}</td><td>${tag(h.res)}</td><td class="${h.pick===h.res?'up':'down'}">${h.pick===h.res?'Won':'Lost'}</td></tr>`).join('')||'<tr><td colspan="4" class="dim">No finished picks yet.</td></tr>');
