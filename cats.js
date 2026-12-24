@@ -88,7 +88,7 @@ function show() {
   }
   const best = list.filter(x => { const b = S.bots[x[0]] || [0, 0]; return b[0] + b[1] >= 10; }).sort((x, y) => { const f = z => S.bots[z[0]][0] / (S.bots[z[0]][0] + S.bots[z[0]][1]); return f(y) - f(x); })[0];
   if (best) { const b = S.bots[best[0]]; news.push(cat(best[0])[0] + ' is top cat at ' + Math.round(100 * b[0] / (b[0] + b[1])) + '%.'); }
-  $('catpick').innerHTML = locked ? r.out ? 'MHG cashed out ' + cash(made(r)) : 'MHG says <span class="' + (r.pick === 'UP' ? 'up' : 'down') + '">' + r.pick + '</span>' : 'MHG is listening...';
+  $('catpick').innerHTML = locked ? r.out ? (r.out < r.buy ? 'MHG got out early ' : 'MHG cashed out ') + cash(made(r)) : 'MHG says <span class="' + (r.pick === 'UP' ? 'up' : 'down') + '">' + r.pick + '</span>' : 'MHG is listening...';
   $('catboard').textContent = 'Bitcoin ' + money(price) + (target ? ', ' + money(Math.abs(price - target)) + (over ? ' over' : ' under') : '') + '. ' + time + ' left.';
   $('catnews').textContent = news.length ? news[Math.floor(now / 5000) % news.length] : 'Place your bets, cats.';
 }
