@@ -99,7 +99,7 @@ function chance(target,secs,mins){
 }
 // Ported from open-source Kalshi BTC bots, adapted to this price feed. Notices: LICENSES.txt
 const RELAY='https://mhg-relay.josealv854.workers.dev/';
-let market=null,marketAt=0,quotes=[],kprev=null,bars=[];
+let market=null,marketAt=0,quotes=[],kprev=null,bars=[],coins=null;
 const cents=x=>{const v=parseFloat(x);return v>0&&v<1?v:null};
 const kal=()=>market&&Date.now()-marketAt<40000&&Date.parse(market.close_time)>Date.now()?market:null;
 // Live price to buy each side on Kalshi, before fees
@@ -180,26 +180,33 @@ function bots(target,secs){
     return prob(up/(up+dn))};
   const need=f=>k&&target?f():null;
   const dw='DeweyMarco/simple-kalshi-bot',sz='simonziervogel/trading-bot',mt='mohamadtarabulsi/kxbtc-trading-bot';
-  // Reserves, last three in the list. One comes in each time a bot is knocked out
-  const pin=()=>{if(bars.length<60)return [null,'not enough data'];let v=0,n=0;for(let i=1;i<bars.length;i++){const g=.5**((bars.length-1-i)/60);v+=g*Math.log(bars[i][4]/bars[i-1][4])**2;n+=g}
-    const sd=Math.sqrt(v/n*Math.max(left-.658,.05));return sd>0?prob(cdf(Math.log(price/target)/sd)):[null,'no movement']};
-  const strong=()=>{const f=ya>=.8?['UP',ya]:na>=.8?['DOWN',na]:null;return left>8?[null,'only votes in the last 8 minutes']:!f||f[1]>.93?[null,'no 80-93c favorite']:[f[0],'strong favorite at '+Math.round(f[1]*100)+'c']};
-  const done=()=>{const c=bars.slice(-3),far=(price-target)/target,s=Math.sign(far);if(c.length<3)return [null,'not enough data'];if(Math.abs(far)<.001)return [null,'lead under 0.1%'];if(s*(c[2][4]-c[0][4])<=0)return [null,'momentum turned'];
-    const wick=c.slice(1).some(b=>{const w=s>0?Math.min(b[3],b[4])-b[1]:b[2]-Math.max(b[3],b[4]);return w>2.5*Math.abs(b[4]-b[3])&&w>price*0.00015});return wick?[null,'big wick against it']:[s>0?'UP':'DOWN','big lead, still moving that way']};
+  // Backups are the last three in the list. One comes in each time a bot is knocked out.
+  // No two bots here use the same rule. All were checked on 30 days of real prices on December 24, 2026
+  const me='josealv854/mhg',few=[null,'not enough data'],side=(v,yes,no)=>v>0?['UP',yes]:v<0?['DOWN',no||yes]:[null,'dead even'],back=m=>px(now-m*60000);
+  const done=()=>{const c=bars.slice(-3),far=(price-target)/target,s=Math.sign(far);if(c.length<3)return few;if(Math.abs(far)<.001)return [null,'lead under 0.1%'];return s*(c[2][4]-c[0][4])<=0?[null,'momentum turned']:side(s,'big lead, still moving that way')};
+  const full=()=>{const h=bars.slice(-60),vol=h.reduce((t,b)=>t+b[5],0);if(h.length<60||!vol||!back(5)||!back(1))return few;
+    const k=[target,h.reduce((t,b)=>t+b[5]*b[4],0)/vol,h.slice(-20).reduce((t,b)=>t+b[4],0)/20,back(5),back(1)].map(v=>Math.sign(price-v));return k.every(v=>v===k[0])?side(k[0],'all five checks line up'):[null,'checks do not line up']};
+  const held=()=>{const k=[price,back(1),back(2),back(3),back(4)].map(v=>v?Math.sign(v-target):0);return k.every(v=>v&&v===k[0])?side(k[0],'on this side 5 minutes straight'):[null,'price keeps crossing the target']};
+  const crew=()=>{if(!coins||coins.t!==Math.floor(now/900000)*900000)return [null,'waiting on Ethereum and Solana'];const k=[price-target,coins.e,coins.s].map(Math.sign);return k.every(v=>v===k[0])?side(k[0],'Ethereum and Solana agree'):[null,'other coins disagree']};
+  const breakout=()=>{for(let i=bars.length-1;i>bars.length-8&&i>=20;i--){const w=bars.slice(i-20,i);if(bars[i][4]>Math.max(...w.map(b=>b[2])))return ['UP','broke the 20 minute high'];if(bars[i][4]<Math.min(...w.map(b=>b[1])))return ['DOWN','broke the 20 minute low']}return [null,'no fresh breakout']};
+  const macd=()=>{if(bars.length<60)return few;const c=bars.map(b=>b[4]).concat(price),e=(x,n)=>{let a=x[0];return x.map(v=>a+=(v-a)*2/(n+1))},f=e(c,12),z=e(c,26),l=f.map((v,i)=>v-z[i]),d=l[l.length-1]-e(l,9)[l.length-1];return Math.abs(d)<2.5?[null,'push too weak']:side(d,'push is growing up','push is growing down')};
+  const front=()=>{const n=Math.floor((900-secs)/60);let u=0;for(let i=0;i<n;i++)u+=Math.sign((i?back(i):price)-target);return n<3||Math.abs(u)<n/2?[null,'no clear leader this round']:side(u,'on this side most of the round')};
+  const candles=()=>{if(bars.length<32)return few;let o=bars[bars.length-31][3],k=0,run=0;for(const b of bars.slice(-30)){const c=(b[1]+b[2]+b[3]+b[4])/4,d=Math.sign(c-o);run=d===k?run+1:1;k=d;o=(o+c)/2}return run<3?[null,'no candle streak']:side(k,run+' smoothed candles in a row')};
+  const wick=()=>side(bars.slice(-8).reduce((t,b)=>t+2*b[4]-b[1]-b[2],0),'candles closing near their highs','candles closing near their lows');
   const all=[
     ['Fair Value',sz,prob(chance(target,secs,60))],
-    ['Long Window','SiddhaBasu/kalshi-bot',prob(chance(target,secs,180))],
-    ['Settle Average','greenlincoln05/jshje3bn32df3xdsfs',settle()],
-    ['Oracle Blend','statwizza/btc-oracle',prob(blend(),.6)],
+    ['Done Deal','fabricio-sousa/mystic-bot',need(done)],
+    ['Full House',me,need(full)],
+    ['Held The Line',me,need(held)],
     ['Momentum Mix','hamad-khawaja/kalshi-trading-bot',mix()],
-    ['Follow + Momentum',dw,follow],
-    ['Previous Result',dw,prevOut],
-    ['60s Momentum',dw,m60?[m60,'last 60 seconds']:[null,why60]],
+    ['Coin Crew',me,need(crew)],
+    ['Fresh Breakout',me,need(breakout)],
+    ['MACD Push',me,need(macd)],
     ['15m Momentum',dw,past?[price>past?'UP':'DOWN','last 15 minutes']:[null,'not enough data']],
     ['Price Momentum',sz,need(momentum)],['Reversal',sz,need(reversal)],['Bid Climb',mt,need(climb)],
     ['Kalshi Favorite','ammaarrehman/trading-lab',need(favorite)],['Safe Lead','matusnemec5/kalshi_15min_markets_research',need(lead)],
     ['Trend Agree',mt,need(agree)],['Indicator Score','masterputra169/polymarket-btc-15-minutes',need(score)],
-    ['Pin Pricer','kailenvyas121/crypto-prediction-market-fair-value',need(pin)],['Strong Favorite','Charlesganu2004/kalshi-15m-backtester',need(strong)],['Done Deal','fabricio-sousa/mystic-bot',need(done)]
+    ['Time In Front',me,need(front)],['Candle Run',me,need(candles)],['Wick Pressure',me,need(wick)]
   ].map(([name,repo,out])=>out?[name,out[0],out[1],repo]:[name,null,'waiting for Kalshi to open a round',repo,true]);
   const team=all.slice(0,-3),safe=team.filter(b=>!out(b[0]));
   return safe.concat(all.slice(-3).filter(b=>!out(b[0])).slice(0,team.length-safe.length));
@@ -262,6 +269,11 @@ const tag=v=>`<span class="tag ${v||''}">${v||'SKIP'}</span>`;
 // Pretend $100 on each pick, before fees
 const c100=v=>Math.round(v*100)+'¢',cash=v=>`<span class="${v>=0?'up':'down'}">${v>=0?'+':'-'}$${Math.abs(v).toFixed(2)}</span>`,clock=t=>new Date(t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
 const made=h=>!h.buy?null:h.out?100*h.out/h.buy-100:h.pick===h.res?100/h.buy-100:-100;
+// Ethereum and Solana: change since this round started
+async function alts(){
+  const s=Math.floor(Date.now()/900000)*900,g=async c=>{const x=await (await fetch('https://api.exchange.coinbase.com/products/'+c+'-USD/candles?granularity=60&start='+new Date((s-600)*1000).toISOString()+'&end='+new Date().toISOString())).json(),o=x.find(b=>b[0]<=s);return x[0][4]-(o[0]===s?o[3]:o[4])};
+  try{const [e,v]=await Promise.all([g('ETH'),g('SOL')]);coins={t:s*1000,e,s:v}}catch(e){}
+}
 function draw(){
   const now=Date.now(),start=Math.floor(now/900000)*900000,left=Math.ceil((start+900000-now)/1000),r=S.r&&S.r.start===start?S.r:null;
   const n=S.w+S.l;$('record').innerHTML=`<span class="up">${S.w} W</span> / <span class="down">${S.l} L</span> / ${n?Math.round(100*S.w/n)+'%':'--'}`;
@@ -284,7 +296,7 @@ function draw(){
   const rate=([w,l,c,o])=>`${w}-${l}`+(w+l?`<br><span class="dim">${Math.round(100*w/(w+l))}%</span>`:'')+(c&&!o?`<br><span class="dim">last try, ${c+10-w-l} left</span>`:'');
   const kb=k?cents(k.yes_bid_dollars):null,ka=k?cents(k.yes_ask_dollars):null;
   $('chance').textContent=(inn.length?`Right now ${ahead} winning, ${inn.length-ahead} losing. `:'')+(kb&&ka?`Kalshi odds: ${Math.round((kb+ka)*50)}% over. `:'')+(p==null?'':`Price-based estimate: ${Math.round(p*100)}% up. `)+`${b.filter(x=>!x[4]).length-t} sitting out, ${b.filter(x=>x[4]).length} waiting on a Kalshi round.`;
-  $('bots').innerHTML='<tr><th>Bot</th><th>Bet</th><th>W-L</th></tr>'+b.map(([name,v,why,repo,off])=>`<tr><td><b>${name}</b><br><span class="dim">${why}<br><a href="https://github.com/${repo}" target="_blank" rel="noopener">${repo}</a></span></td><td>${off?'<span class="tag">OFF</span>':tag(v)}${status([name,v])}</td><td>${rate(S.bots[name]||[0,0])}</td></tr>`).join('')+Object.keys(S.bots).filter(out).map(n=>`<tr><td><b>${n}</b><br><span class="dim">under 45% after its last try</span></td><td><span class="tag">OUT</span></td><td>${rate(S.bots[n])}</td></tr>`).join('');
+  $('bots').innerHTML='<tr><th>Bot</th><th>Bet</th><th>W-L</th></tr>'+b.map(([name,v,why,repo,off])=>`<tr><td><b>${name}</b><br><span class="dim">${why}<br><a href="https://github.com/${repo}" target="_blank" rel="noopener">${repo}</a></span></td><td>${off?'<span class="tag">OFF</span>':tag(v)}${status([name,v])}</td><td>${rate(S.bots[name]||[0,0])}</td></tr>`).join('')+Object.keys(S.bots).filter(out).map(n=>`<tr><td><b>${n}</b><br><span class="dim">knocked out</span></td><td><span class="tag">OUT</span></td><td>${rate(S.bots[n])}</td></tr>`).join('');
   if(r&&r.pick){
     const win=(r.pick==='UP')===(gap>=0),close=Math.abs(gap)<10;
     $('call').innerHTML=`<span class="${r.pick==='UP'?'up':'down'}">${r.pick}</span>`;
@@ -302,7 +314,7 @@ function draw(){
   }
   $('past').innerHTML='<tr><th>Round ended</th><th>Pick</th><th>Result</th><th></th></tr>'+(S.past.map(h=>`<tr><td>${new Date(h.t).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}</td><td>${tag(h.pick)}${h.buy?`<br><span class="dim">at ${c100(h.buy)}</span>`:''}</td><td>${tag(h.res)}</td><td class="${h.out||h.pick===h.res?'up':'down'}">${h.out?`Cashed out ${c100(h.out)}<br><span class="dim">${clock(h.at)}</span>`:h.pick===h.res?'Won':'Lost'}${h.buy?'<br>'+cash(made(h)):''}</td></tr>`).join('')||'<tr><td colspan="4" class="dim">No finished picks yet.</td></tr>');
 }
-stream();tick();kalshi();history();setInterval(kalshi,2000);setInterval(buy,1000);score();setInterval(score,10000);setInterval(tick,15000);setInterval(history,60000);setInterval(draw,1000);
+stream();tick();kalshi();history();setInterval(kalshi,2000);setInterval(buy,1000);score();setInterval(score,10000);setInterval(tick,15000);setInterval(history,60000);alts();setInterval(alts,15000);setInterval(draw,1000);
 </script>
 <script src="hours.js"></script>
 <script src="extras.js"></script>
